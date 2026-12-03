@@ -1,5 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
+import { installAuth } from "./auth";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 
@@ -12,13 +13,13 @@ declare module "http" {
   }
 }
 
-app.use(
-  express.json({
-    verify: (req, _res, buf) => {
-      req.rawBody = buf;
-    },
-  }),
-);
+const jsonParser = express.json({
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  },
+});
+// /api/import/* routes bring their own, larger JSON parser (IIC export files can exceed 100 KB).
+app.use((req, res, next) => (req.path.startsWith("/api/import/") ? next() : jsonParser(req, res, next)));
 
 app.use(express.urlencoded({ extended: false }));
 
@@ -58,6 +59,10 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// The login gate must be installed before any /api route.
+app.set("trust proxy", 1);
+installAuth(app);
 
 (async () => {
   await registerRoutes(httpServer, app);

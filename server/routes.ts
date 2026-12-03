@@ -16,6 +16,8 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { log } from "./index";
 import { parseExportQuery } from "./scorecardExportService";
+import express from "express";
+import { runIicImport } from "./iicImport";
 
 function buildCompanyPayload(item: any) {
   return {
@@ -364,6 +366,30 @@ export async function registerRoutes(
   });
 
   // Evaluation Lenses API (Phase 1+)
+  // POST /api/import/iic?mode=dry-run|apply
+  // Body: an "iic-iv-import" file from the IIC portal's Export for IV. Dry run writes nothing.
+  // Needs a signed-in session or the IIV_IMPORT_TOKEN bearer token (see server/auth.ts).
+  app.post("/api/import/iic", express.json({ limit: "15mb" }), (req, res) => {
+    try {
+      const mode = req.query.mode === "apply" ? "apply" : "dry-run";
+      const result = runIicImport(sqlite, req.body, mode);
+      if (!result.ok) return res.status(400).json({ message: "The file is not a valid IIC export", errors: result.errors });
+      log(`IIC import ${mode}: ${result.competition.eventCode} create=${result.summary.create} update=${result.summary.update}`);
+      // Send the result without the request logger echoing every row into the service log.
+      res.status(200).type("application/json").send(JSON.stringify(result));
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // GET /api/companies/:id/iic-history - IIC competition entries linked to a company
+  app.get("/api/companies/:id/iic-history", (req, res) => {
+    const rows = sqlite.prepare(`SELECT source_key AS sourceKey, event_code AS eventCode, event_name AS eventName, event_year AS eventYear,
+      track, rank_in_track AS rankInTrack, finalist, winner, consent_iiv AS consentIiv, judge_count AS judgeCount, total, lens, imported_at AS importedAt
+      FROM iic_import_links WHERE company_id = ? ORDER BY event_year DESC, imported_at DESC`).all(parseInt(req.params.id));
+    res.json(rows);
+  });
+
   // GET /api/companies/:id/scores
   app.get("/api/companies/:id/scores", async (req, res) => {
     try {

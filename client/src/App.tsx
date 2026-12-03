@@ -15,6 +15,9 @@ import SearchPage from "@/pages/SearchPage";
 import Evaluations from "@/pages/Evaluations";
 import Findings from "@/pages/Findings";
 import ValuationTapePage from "@/pages/ValuationTape";
+import ImportIicPage from "@/pages/ImportIic";
+import Login from "@/pages/Login";
+import { useQuery } from "@tanstack/react-query";
 
 function AppRouter() {
   return (
@@ -30,11 +33,30 @@ function AppRouter() {
           <Route path="/findings" component={Findings} />
           <Route path="/valuation-tape" component={ValuationTapePage} />
           <Route path="/search" component={SearchPage} />
+          <Route path="/import-iic" component={ImportIicPage} />
           <Route component={NotFound} />
         </Switch>
       </main>
     </div>
   );
+}
+
+const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
+
+/** Shows the login page until /api/auth/me says this browser has a session. */
+function AuthGate() {
+  const { data, isLoading, refetch } = useQuery<{ authenticated: boolean; gate: string }>({
+    queryKey: ["/api/auth/me"],
+    queryFn: async () => (await fetch(`${API_BASE}/api/auth/me`)).json(),
+  });
+  if (isLoading) return <div className="min-h-screen grid place-items-center text-sm text-muted-foreground">Loading…</div>;
+  if (!data?.authenticated) {
+    if (data?.gate === "unconfigured") {
+      return <div className="min-h-screen grid place-items-center text-sm text-muted-foreground p-6 text-center">Sign-in is not configured on this server yet. Ask the portal owner to finish setup.</div>;
+    }
+    return <Login onSignedIn={() => { queryClient.clear(); refetch(); }} />;
+  }
+  return <AppRouter />;
 }
 
 function App() {
@@ -44,7 +66,7 @@ function App() {
         <ThemeProvider>
           <Toaster />
           <Router hook={useHashLocation}>
-            <AppRouter />
+            <AuthGate />
           </Router>
         </ThemeProvider>
       </TooltipProvider>

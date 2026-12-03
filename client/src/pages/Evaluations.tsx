@@ -21,6 +21,7 @@ import { apiRequest } from "@/lib/queryClient";
 // Lens metadata - matches LensSelector
 const LENSES = [
   { key: "iic", label: "IIC Innovation", maxScore: 54, icon: Sparkles, status: "live" },
+  { key: "iic_v2", label: "IIC 2027 (six criteria, judge averages)", maxScore: 30, icon: Sparkles, status: "live" },
   { key: "thesis", label: "Thesis Alignment", maxScore: 100, icon: Target, status: "live" },
   { key: "grid", label: "Competitive Grid", maxScore: 100, icon: ChartBar, status: "live" },
   { key: "momentum", label: "Market Momentum", maxScore: 100, icon: TrendingUp, status: "phase 3" },
@@ -39,6 +40,13 @@ const IIC_DIMENSION_LABELS: Record<string, string> = {
   clarity_impact: "Impact",
   ai_moat: "AI Moat",
   category_creation: "Category",
+  // iic_v2: 2027 six-criterion rubric, imported from the IIC portal as judge averages (1 to 5)
+  diff: "Differentiation",
+  evid: "Evidence",
+  buyer: "Buyer",
+  dur: "Durability",
+  adopt: "Adoption",
+  exec: "Execution",
 };
 
 interface LeaderboardEntry {
@@ -123,7 +131,7 @@ export default function Evaluations() {
 
   // Average scores by dimension across the cohort (radar chart)
   const cohortAverages = useMemo(() => {
-    if (!filteredEntries.length || activeLens !== "iic") return [];
+    if (!filteredEntries.length || (activeLens !== "iic" && activeLens !== "iic_v2")) return [];
     const dimensionTotals = new Map<string, { sum: number; count: number }>();
     filteredEntries.forEach(entry => {
       entry.dimensions.forEach(d => {
@@ -343,7 +351,7 @@ export default function Evaluations() {
                   </CardContent>
                 </Card>
 
-                {activeLens === "iic" && cohortAverages.length > 0 && (
+                {(activeLens === "iic" || activeLens === "iic_v2") && cohortAverages.length > 0 && (
                   <Card>
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm">Cohort Average by Dimension</CardTitle>

@@ -1,9 +1,10 @@
 import { Link, useLocation } from "wouter";
 import { IIVLogoFull, IIVLogo } from "./IIVLogo";
-import { LayoutDashboard, Building2, GitCompareArrows, Search, Moon, Sun, PanelLeftClose, PanelLeft, Trophy, AlertTriangle, LineChart } from "lucide-react";
+import { LayoutDashboard, Building2, GitCompareArrows, Search, Moon, Sun, PanelLeftClose, PanelLeft, Trophy, AlertTriangle, LineChart, Upload, LogOut } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
+import { queryClient } from "@/lib/queryClient";
 
 const navItems = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -13,6 +14,7 @@ const navItems = [
   { path: "/valuation-tape", label: "Valuation Tape", icon: LineChart },
   { path: "/compare", label: "Compare", icon: GitCompareArrows },
   { path: "/search", label: "Search", icon: Search },
+  { path: "/import-iic", label: "Import IIC", icon: Upload },
 ];
 
 export function AppSidebar() {
@@ -73,6 +75,21 @@ export function AppSidebar() {
         >
           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           {!collapsed && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={async () => {
+            await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+            queryClient.clear();
+            window.location.hash = "#/";
+            window.location.reload();
+          }}
+          data-testid="button-sign-out"
+          className="w-full justify-start gap-3 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+        >
+          <LogOut size={18} />
+          {!collapsed && <span>Sign out</span>}
         </Button>
         <Button
           variant="ghost"

@@ -4,7 +4,8 @@ A real-time portfolio intelligence portal for **Insight Innovation Ventures**. S
 
 - **Stack:** React + Vite + Tailwind + shadcn/ui (frontend) · Express + Drizzle ORM + SQLite (backend)
 - **Branding:** dark navy `#032958`, primary blue `#3b82f6`, Inter typography
-- **Seed data:** 289 companies from the IIV portfolio bundled in `data.db`
+- **Seed data:** companies from the IIV portfolio in `seed-data.json` (loaded into an empty database on first boot)
+- **Sign-in:** one team password; see "Login gate" below
 
 ---
 
@@ -24,7 +25,7 @@ git remote add origin https://github.com/<your-user>/iiv-intelligence-portal.git
 git push -u origin main
 ```
 
-> The seed database file `data.db` **is** committed on purpose so the first deploy comes up with all 289 companies populated. After the first boot on Render, the live database lives on the persistent disk at `/data/iiv.db` and is no longer affected by what's in git.
+> Since Dec 2026 `data.db` is **not** tracked in git. A fresh database creates its own tables and loads companies from `seed-data.json`. The live database lives on the persistent disk at `/data/iiv.db` and is not affected by what's in git.
 
 ### 2. Connect to Render via Blueprint
 
@@ -50,10 +51,10 @@ In the Render dashboard → your service → **Settings → Custom Domains**, ad
 
 | Where                | What lives there                                      |
 | -------------------- | ----------------------------------------------------- |
-| `data.db` in the repo | The committed seed file (289 companies). Never touched on Render at runtime. |
+| `seed-data.json` in the repo | Company seed list, upserted at boot. |
 | `/data/iiv.db` on the persistent disk | The live database the running app reads/writes to. |
 
-**On the very first boot,** the server detects that `/data/iiv.db` doesn't exist yet and copies the seed `data.db` into the persistent disk. Every boot after that uses the live disk file directly — so any companies you add, scores you record, or edits you make through the UI persist across redeploys, restarts, and code pushes.
+**On the very first boot,** the server creates `/data/iiv.db`, builds the tables, and loads `seed-data.json`. (If a local `data.db` file happens to exist next to the app, it is copied in instead.) Every boot after that uses the live disk file directly — so any companies you add, scores you record, or edits you make through the UI persist across redeploys, restarts, and code pushes.
 
 If you ever want to **reset** the live database back to the seed, SSH into the Render service shell and run:
 
@@ -61,7 +62,7 @@ If you ever want to **reset** the live database back to the seed, SSH into the R
 rm /data/iiv.db && exit
 ```
 
-Then trigger a manual redeploy. The next boot will reseed from the bundled `data.db`.
+Then trigger a manual redeploy. The next boot will reseed from `seed-data.json`. Take a backup first.
 
 ---
 
@@ -81,7 +82,26 @@ npm run build
 npm start            # http://localhost:5000
 ```
 
-The default `DB_PATH` is `./data.db` (relative to the project root) — same file that's committed and used as the seed.
+The default `DB_PATH` is `./data.db` (relative to the project root). It is git-ignored. With no login env vars set, the login gate is off in development.
+
+---
+
+## Login gate
+
+Every `/api` route needs a signed-in session except `/api/auth/*` and `/api/healthz`. The page shell loads without one and shows the sign-in screen.
+
+| Env var | Purpose |
+| --- | --- |
+| `IIV_PORTAL_PASSWORD_HASH` | scrypt hash of the team password. Make one with `npx tsx script/hash-password.ts < pw.txt`. |
+| `IIV_SESSION_SECRET` | 32+ random characters. Signs the session cookie. Changing it signs everyone out. |
+| `IIV_IMPORT_TOKEN` | Optional, 32+ characters. Lets a script call `/api/import/*` with `Authorization: Bearer <token>`. |
+| `IIV_SESSION_DAYS` | Optional, default 7. |
+
+In production, if the hash or secret is missing, the API returns 503 instead of running open.
+
+## Importing IIC competition results
+
+Use **Import IIC** in the sidebar with the "Export for IV (JSON)" file from an IIC event's Results tab. It previews first, then applies in one transaction. See `docs/RELEASE-2026-12.md`.
 
 ---
 
