@@ -197,12 +197,14 @@ test("API GET after PATCH returns the same Scorecard fields", async () => {
   // Do not import server/routes.ts here: it pulls server/index.ts, which boots
   // the production listener + Vite. Exercise the same POST/PATCH/GET contract
   // the routes use (applyScorecardValidation + storage).
-  const { mkdtempSync, copyFileSync } = await import("node:fs");
+  const { mkdtempSync, copyFileSync, existsSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "scorecard-api-"));
   const dbPath = join(dir, "test.db");
-  copyFileSync(join(process.cwd(), "data.db"), dbPath);
+  // data.db is no longer tracked in git. Use a local copy when present, else a fresh DB
+  // (storage.ts creates the base tables).
+  if (existsSync(join(process.cwd(), "data.db"))) copyFileSync(join(process.cwd(), "data.db"), dbPath);
   process.env.DB_PATH = dbPath;
 
   const { storage, sqlite } = await import("./storage.ts");

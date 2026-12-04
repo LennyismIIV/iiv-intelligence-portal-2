@@ -59,6 +59,125 @@ if (!fs.existsSync(dbPath) && fs.existsSync("data.db") && path.resolve(dbPath) !
 }
 export const sqlite = new Database(dbPath);
 
+// One-time safety copy the first time this release boots against an existing database
+// (detected by the iic_import_links table not existing yet). Written next to the DB file.
+try {
+  const hasCompanies = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companies'").get();
+  const hasLinks = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='iic_import_links'").get();
+  if (hasCompanies && !hasLinks && path.resolve(dbPath) !== ":memory:") {
+    const dir = path.join(path.dirname(path.resolve(dbPath)), "backups");
+    fs.mkdirSync(dir, { recursive: true });
+    const dest = path.join(dir, `iiv-pre-iic-import-${new Date().toISOString().replace(/[:.]/g, "-")}.db`);
+    sqlite.pragma("wal_checkpoint(FULL)");
+    fs.copyFileSync(dbPath, dest);
+    console.log("[storage] Pre-release backup written to the backups folder next to the database");
+  }
+} catch (err: any) {
+  console.error(`[storage] Pre-release backup failed: ${err.message}`);
+}
+
+// Base tables (Dec 2026). These used to exist only inside the committed data.db seed.
+// data.db is no longer tracked in git, so a fresh database must be able to create them.
+// Copied verbatim from the seed's schema; IF NOT EXISTS makes this a no-op on the live DB.
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS \`companies\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`name\` text NOT NULL,
+	\`description\` text,
+	\`website\` text,
+	\`category\` text,
+	\`company_type\` text,
+	\`competition_status\` text,
+	\`competition_year\` integer,
+	\`competition_event\` text,
+	\`year_founded\` integer,
+	\`employee_count\` integer,
+	\`estimated_revenue\` real,
+	\`ma_status\` text,
+	\`capital_raised\` text,
+	\`estimated_valuation\` real,
+	\`gen2_relationship\` text,
+	\`current_status\` text,
+	\`notes\` text,
+	\`how_it_works\` text,
+	\`business_need\` text,
+	\`business_potential\` text,
+	\`case_study\` text,
+	\`workflow_primary\` text,
+	\`workflow_secondary\` text,
+	\`data_modalities\` text,
+	\`ai_primary\` text,
+	\`ai_secondary\` text,
+	\`business_model\` text,
+	\`revenue_stage\` text,
+	\`jtbd_primary\` text,
+	\`jtbd_secondary\` text,
+	\`buyer_primary\` text,
+	\`markets_served\` text,
+	\`key_customers\` text,
+	\`technology_stack\` text,
+	\`created_at\` text DEFAULT CURRENT_TIMESTAMP,
+	\`updated_at\` text DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS \`company_tags\` (
+	\`company_id\` integer,
+	\`tag_id\` integer,
+	FOREIGN KEY (\`company_id\`) REFERENCES \`companies\`(\`id\`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (\`tag_id\`) REFERENCES \`tags\`(\`id\`) ON UPDATE no action ON DELETE no action
+);
+CREATE TABLE IF NOT EXISTS \`contacts\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`company_id\` integer NOT NULL,
+	\`first_name\` text,
+	\`last_name\` text,
+	\`email\` text,
+	\`title\` text,
+	\`linkedin_url\` text,
+	\`phone\` text,
+	\`is_primary\` integer DEFAULT 0,
+	FOREIGN KEY (\`company_id\`) REFERENCES \`companies\`(\`id\`) ON UPDATE no action ON DELETE no action
+);
+CREATE TABLE IF NOT EXISTS \`intelligence_events\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`company_id\` integer NOT NULL,
+	\`event_type\` text NOT NULL,
+	\`title\` text NOT NULL,
+	\`summary\` text,
+	\`source_url\` text,
+	\`source_date\` text,
+	\`created_at\` text DEFAULT CURRENT_TIMESTAMP,
+	FOREIGN KEY (\`company_id\`) REFERENCES \`companies\`(\`id\`) ON UPDATE no action ON DELETE no action
+);
+CREATE TABLE IF NOT EXISTS \`tags\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`name\` text NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS \`tags_name_unique\` ON \`tags\` (\`name\`);
+`);
+
+// IIC competition import links (Dec 2026): one row per imported IIC entry, keyed by the
+// export's stable sourceKey. A company can have several (one per event).
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS iic_import_links (
+    source_key TEXT PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    event_code TEXT NOT NULL,
+    event_name TEXT,
+    event_year INTEGER,
+    track TEXT,
+    rank_in_track INTEGER,
+    finalist INTEGER DEFAULT 0,
+    winner INTEGER DEFAULT 0,
+    consent_iiv INTEGER DEFAULT 0,
+    judge_count INTEGER,
+    total REAL,
+    lens TEXT,
+    imported_at TEXT NOT NULL,
+    import_batch TEXT
+  );
+  CREATE INDEX IF NOT EXISTS iic_import_links_company ON iic_import_links(company_id);
+`);
+
 // Ensure required tables exist (idempotent). Safety net for fresh deploys
 // or older databases that pre-date the evaluation lenses schema.
 sqlite.exec(`

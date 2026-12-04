@@ -3,6 +3,10 @@ import { QueryClient, QueryFunction } from "@tanstack/react-query";
 const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
 
 async function throwIfResNotOk(res: Response) {
+  if (res.status === 401 && typeof window !== "undefined") {
+    // Session expired or signed out in another tab: re-check and show the login page.
+    queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+  }
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
     throw new Error(`${res.status}: ${text}`);
